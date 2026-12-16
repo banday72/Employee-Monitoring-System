@@ -5,8 +5,13 @@ const alertFilterEl = document.getElementById('alertFilter');
 const refreshAlertsBtn = document.getElementById('refreshAlerts');
 const clockEl = document.getElementById('clock');
 const tpl = document.getElementById('employeeCardTpl');
+const alarmBanner = document.getElementById('alarmBanner');
+const alarmTitle = document.getElementById('alarmTitle');
+const alarmText = document.getElementById('alarmText');
+const alarmToggleBtn = document.getElementById('alarmToggle');
+const silenceAlarmBtn = document.getElementById('silenceAlarm');
 
-const state = { employees: new Map(), alerts: [] };
+const state = { employees: new Map(), alerts: [], alarmEnabled: true, alarmSilencedUntil: 0, lastAlarmKey: '' };
 
 function fmtTime(iso){ if(!iso) return '—'; const d=new Date(iso); if(isNaN(d)) return iso; return d.toLocaleString(); }
 function ago(iso){ if(!iso) return '—'; const s=Math.max(0, Math.round((Date.now()-new Date(iso).getTime())/1000));
@@ -29,6 +34,80 @@ function badgeTone(s){
 }
 function confPct(c){ return (c===null||c===undefined) ? '—' : `${Math.round(Number(c)*100)}%`; }
 function esc(s){ return String(s??'').replace(/[&<>"]/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[m])); }
+
+function isAlarmWorthy(a){
+  if(!a || a.status !== 'open') return false;
+  if(a.acknowledged_at) return false;
+  const t = a.type || '';
+  return t === 'possible_sleeping' || t === 'possible_phone_usage' || t === 'extended_absence' || t === 'camera_unavailable';
+}
+
+function alarmMessageFor(alert){
+  const name = alert.employee_name || alert.employee_id || 'Employee';
+  const map = {
+    possible_sleeping: `${name}: possible sleeping/eyes-closed detected (AI estimate, ${confPct(alert.confidence)} confidence). Please check the employee immediately.`,
+    possible_phone_usage: `${name}: possible mobile phone usage detected (AI estimate, ${confPct(alert.confidence)} confidence). Please verify.`,
+    extended_absence: `${name}: away from desk for an extended period. Please verify.`,
+    camera_unavailable: `${name}: camera unavailable. Monitoring cannot confirm presence.`
+  };
+  return map[alert.type] || `${name}: ${alert.type} alert needs review.`;
+}
+
+function playAlarmSound(){
+  if(!state.alarmEnabled) return;
+  if(Date.now() < state.alarmSilencedUntil) return;
+  try{
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if(!Ctx) return;
+    const ctx = playAlarmSound._ctx || new Ctx();
+    playAlarmSound._ctx = ctx;
+    if(ctx.state === 'suspended') { ctx.resume().catch(()=>{}); }
+    const now = ctx.currentTime;
+    const beeps = [0, 0.25, 0.5, 0.9, 1.15];
+    beeps.forEach((offset, i)=>{
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.value = i % 2 === 0 ? 880 : 660;
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.18);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.2);
+    });
+  }catch(_){ /* ignore audio errors */ }
+}
+
+function updateAlarmBanner(){
+  const active = (state.alerts || []).filter(isAlarmWorthy)
+    .sort((a,b)=> new Date(b.last_seen_at||b.started_at||0) - new Date(a.last_seen_at||a.started_at||0));
+  if(!active.length){
+    alarmBanner.classList.add('hidden');
+    alarmBanner.classList.remove('alarm-pulse');
+    alarmText.textContent = '';
+    return;
+  }
+  const top = active[0];
+  const extra = active.length > 1 ? ` (+${active.length - 1} more open alarm alert(s))` : '';
+  alarmTitle.textContent = `ALARM: ${humanStatus(top.type).toUpperCase()}`;
+  alarmText.textContent = alarmMessageFor(top) + extra + '  (AI-assisted estimate; verify before action.)';
+  alarmBanner.classList.remove('hidden');
+  alarmBanner.classList.add('alarm-pulse');
+
+  const key = `${top.id}|${top.last_seen_at}|${active.length}`;
+  const silenced = Date.now() < state.alarmSilencedUntil;
+  if(key !== state.lastAlarmKey && !silenced){
+    playAlarmSound();
+    state.lastAlarmKey = key;
+  }
+}
+
+function setAlarmEnabled(enabled){
+  state.alarmEnabled = enabled;
+  alarmToggleBtn.textContent = `Alarm Sound: ${enabled ? 'ON' : 'OFF'}`;
+  alarmToggleBtn.classList.toggle('off', !enabled);
+}
 
 function renderEmployees(){
   const items = [...state.employees.values()].sort((a,b)=> (a.employee?.name||'').localeCompare(b.employee?.name||''));
@@ -86,6 +165,7 @@ async function loadAlerts(){
   const res = await fetch(`/api/alerts?status=${encodeURIComponent(status)}`);
   state.alerts = await res.json();
   renderAlerts();
+  updateAlarmBanner();
 }
 
 function renderAlerts(){
@@ -152,11 +232,15 @@ function connectWs(){
 
 refreshAlertsBtn.addEventListener('click', loadAlerts);
 alertFilterEl.addEventListener('change', loadAlerts);
+alarmToggleBtn.addEventListener('click', ()=> setAlarmEnabled(!state.alarmEnabled));
+silenceAlarmBtn.addEventListener('click', ()=>{ state.alarmSilencedUntil = Date.now() + 60000; alarmBanner.classList.remove('alarm-pulse'); });
 setInterval(()=>{ clockEl.textContent = new Date().toLocaleString(); }, 1000);
 clockEl.textContent = new Date().toLocaleString();
+setAlarmEnabled(true);
 refreshEmployees();
 loadAlerts();
 connectWs();
 setInterval(()=>{ // refresh relative times/idle display
   renderEmployees();
+  updateAlarmBanner();
 }, 15000);

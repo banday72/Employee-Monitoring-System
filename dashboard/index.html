@@ -13,10 +13,22 @@
       <p class="sub">Real-time, consent-based monitoring. AI statuses are estimates with confidence scores.</p>
     </div>
     <div class="topbar-right">
+      <button id="alarmToggle" class="btn btn-alarm" title="Enable/disable alarm sound">Alarm Sound: ON</button>
+      <button id="silenceAlarm" class="btn" title="Silence current alarm">Silence</button>
       <div id="connStatus" class="pill pill-muted">Connecting…</div>
       <div id="clock" class="clock"></div>
     </div>
   </header>
+
+  <div id="alarmBanner" class="alarm-banner hidden" role="alert" aria-live="assertive">
+    <div class="alarm-banner-inner">
+      <div class="alarm-icon">ALARM</div>
+      <div>
+        <div id="alarmTitle" class="alarm-title">Attention required</div>
+        <div id="alarmText" class="alarm-text"></div>
+      </div>
+    </div>
+  </div>
 
   <main class="layout">
     <section class="panel">

@@ -36,7 +36,18 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;font-size:11px;color:#c8
 .alert-actions{margin-top:8px;display:flex;gap:8px;align-items:center}
 .btn, select{background:#223247;color:var(--text);border:1px solid #3a4f66;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer}
 .btn:hover{background:#2a3d55}
+.btn-alarm{border-color:#7a2e2a;background:#3a1a1a}
+.btn-alarm.off{background:#223247;border-color:#3a4f66;color:var(--muted)}
 .sev-critical{border-color:#7a2e2a}.sev-warning{border-color:#6a5320}.sev-info{border-color:#35506f}
 .empty{padding:20px;color:var(--muted);font-size:13px}
+.alarm-banner{position:sticky;top:73px;z-index:3;margin:12px 24px 0;border:2px solid #f85149;background:linear-gradient(90deg,#4a1414,#2a1717);border-radius:10px;padding:14px 16px;box-shadow:0 0 0 2px rgba(248,81,73,.15)}
+.alarm-banner.hidden{display:none}
+.alarm-banner-inner{display:flex;gap:14px;align-items:flex-start}
+.alarm-icon{background:#f85149;color:#fff;font-weight:800;font-size:12px;padding:8px 10px;border-radius:6px;letter-spacing:.5px;white-space:nowrap}
+.alarm-title{font-size:16px;font-weight:800;color:#ffd0cc;margin-bottom:4px}
+.alarm-text{font-size:13px;color:#ffe3e0;line-height:1.45}
+.alarm-pulse{animation:alarmPulse 1s ease-in-out infinite}
+@keyframes alarmPulse{0%,100%{box-shadow:0 0 0 2px rgba(248,81,73,.15)}50%{box-shadow:0 0 0 6px rgba(248,81,73,.25)}}
+@media (max-width:700px){.alarm-banner{top:0;margin:10px 12px 0}.alarm-banner-inner{flex-direction:column}}
 @media (max-width:1100px){.layout{grid-template-columns:1fr}.alerts{max-height:none}}
 @media (max-width:700px){.grid{grid-template-columns:1fr}.topbar{flex-direction:column}.clock{text-align:left}}
