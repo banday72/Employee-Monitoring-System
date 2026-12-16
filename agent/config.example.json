@@ -1,0 +1,24 @@
+﻿{
+  "server_url": "http://localhost:3000",
+  "employee_id": "emp-1",
+  "agent_id": "agent-emp-1-pc",
+  "computer_name": "EMPLOYEE-PC",
+  "consent_confirmed": true,
+  "camera_index": 0,
+  "show_preview": true,
+  "sample_interval_seconds": 3,
+  "smoothing_window_seconds": 20,
+  "idle_threshold_seconds": 120,
+  "policy": {
+    "monitoring_enabled": true,
+    "camera_enabled": true,
+    "snapshot_storage": false,
+    "alert_thresholds": {
+      "away_seconds": 30,
+      "idle_seconds": 120,
+      "phone_seconds": 20,
+      "sleeping_seconds": 15,
+      "repeat_window_seconds": 300
+    }
+  }
+}

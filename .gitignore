@@ -1,0 +1,11 @@
+﻿node_modules/
+data/
+*.db
+*.db-shm
+*.db-wal
+agent/.venv/
+agent/__pycache__/
+agent/config.json
+.env
+.DS_Store
+Thumbs.db

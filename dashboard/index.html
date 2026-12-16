@@ -1,0 +1,86 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EMS Admin Dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Employee Monitoring Dashboard</h1>
+      <p class="sub">Real-time, consent-based monitoring. AI statuses are estimates with confidence scores.</p>
+    </div>
+    <div class="topbar-right">
+      <div id="connStatus" class="pill pill-muted">Connecting…</div>
+      <div id="clock" class="clock"></div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Employees (live)</h2>
+        <div class="legend">
+          <span class="dot dot-ok"></span>Present
+          <span class="dot dot-warn"></span>Attention
+          <span class="dot dot-bad"></span>Alert
+          <span class="dot dot-muted"></span>Offline/Unknown
+        </div>
+      </div>
+      <div id="employees" class="cards"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Alerts (review required)</h2>
+        <div class="filters">
+          <select id="alertFilter">
+            <option value="open" selected>Open</option>
+            <option value="resolved">Resolved</option>
+          </select>
+          <button id="refreshAlerts" class="btn">Refresh</button>
+        </div>
+      </div>
+      <div class="alert-note">Alerts are AI-assisted signals, not proof of misconduct. Review context before action.</div>
+      <div id="alerts" class="alerts"></div>
+    </section>
+  </main>
+
+  <template id="employeeCardTpl">
+    <article class="card">
+      <div class="card-top">
+        <div>
+          <div class="name"></div>
+          <div class="meta"></div>
+        </div>
+        <div class="status-badge"></div>
+      </div>
+      <div class="preview-wrap">
+        <div class="preview-placeholder">
+          <div class="preview-title">Live preview (agent-local)</div>
+          <div class="preview-sub">For privacy, video is shown on the employee device by default. This dashboard receives status events, not continuous video.</div>
+        </div>
+        <div class="consent"></div>
+      </div>
+      <div class="grid">
+        <div class="kv"><span>Current status</span><strong class="v-status"></strong></div>
+        <div class="kv"><span>Confidence</span><strong class="v-conf"></strong></div>
+        <div class="kv"><span>Computer</span><strong class="v-computer"></strong></div>
+        <div class="kv"><span>Last movement/seen</span><strong class="v-seen"></strong></div>
+        <div class="kv"><span>Idle duration</span><strong class="v-idle"></strong></div>
+        <div class="kv"><span>Camera</span><strong class="v-camera"></strong></div>
+        <div class="kv"><span>Monitoring</span><strong class="v-monitoring"></strong></div>
+        <div class="kv"><span>Open alerts</span><strong class="v-alerts"></strong></div>
+      </div>
+      <div class="details">
+        <div class="details-title">Last AI observation (explainable)</div>
+        <pre class="v-details"></pre>
+      </div>
+    </article>
+  </template>
+
+  <script src="/app.js"></script>
+</body>
+</html>

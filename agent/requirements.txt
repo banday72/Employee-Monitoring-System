@@ -1,0 +1,5 @@
+﻿requests>=2.31.0
+opencv-python>=4.9.0.80
+mediapipe>=0.10.14
+numpy>=1.26.0
+pynput>=1.7.7
