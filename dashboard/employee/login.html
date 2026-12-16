@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EMS Employee Test Login</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    .login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+    .login-card{width:100%;max-width:420px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px}
+    .login-card h1{font-size:20px;margin-bottom:6px}
+    .login-sub{color:var(--muted);font-size:13px;margin-bottom:18px;line-height:1.5}
+    .field{margin-bottom:14px}
+    .field label{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}
+    .field input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid #3a4f66;background:#101924;color:var(--text);font-size:14px}
+    .login-error{color:#ffb4ae;background:#2a1717;border:1px solid #7a2e2a;padding:10px;border-radius:8px;font-size:12px;margin-bottom:12px;display:none}
+    .login-actions{display:flex;gap:8px;align-items:center;margin-top:18px}
+    .login-actions .btn{flex:1;padding:10px;font-size:13px;font-weight:600}
+    .default-note{font-size:11px;color:var(--muted);margin-top:14px;line-height:1.5}
+    a{color:var(--accent)}
+  </style>
+</head>
+<body>
+  <main class="login-wrap">
+    <form class="login-card" id="employeeLoginForm">
+      <h1>Employee Test Portal Login</h1>
+      <div class="login-sub">For testing alerts with simulated status events only. These events are clearly marked as test data.</div>
+      <div class="login-error" id="loginError"></div>
+      <div class="field">
+        <label for="username">Employee username</label>
+        <input id="username" name="username" autocomplete="username" value="emp-1" required />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+      </div>
+      <div class="login-actions">
+        <button class="btn" type="submit">Sign in</button>
+      </div>
+      <div class="default-note">Default usernames: <strong>emp-1</strong> … <strong>emp-100</strong> • Default password: <strong>emp123</strong><br />Change before production use. <a href="/login">Admin login</a></div>
+    </form>
+  </main>
+  <script>
+    const form = document.getElementById('employeeLoginForm');
+    const err = document.getElementById('loginError');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.style.display = 'none';
+      const body = { username: document.getElementById('username').value, password: document.getElementById('password').value };
+      try {
+        const r = await fetch('/api/employee/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Login failed');
+        location.href = '/employee';
+      } catch (ex) {
+        err.textContent = 'Login failed: ' + ex.message;
+        err.style.display = 'block';
+      }
+    });
+  </script>
+</body>
+</html>

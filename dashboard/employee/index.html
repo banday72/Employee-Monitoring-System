@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EMS Employee Test Portal</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    .wrap{max-width:980px;margin:0 auto;padding:24px}
+    .notice{background:#2a2112;border:1px solid #6a5320;color:#f2cc60;padding:12px 14px;border-radius:8px;font-size:13px;line-height:1.5;margin:14px 0 18px}
+    .panel{padding:16px;margin-bottom:16px}
+    .who{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+    .who strong{font-size:18px}
+    .who .meta{color:var(--muted);font-size:12px;margin-top:4px}
+    .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+    .control label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
+    .control input{width:100%;box-sizing:border-box;background:#101924;border:1px solid #3a4f66;color:var(--text);border-radius:7px;padding:8px 10px;font-size:13px}
+    .buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+    .buttons .btn{text-align:left;padding:12px;font-size:13px}
+    .btn-reset{border-color:#2d5a36;background:#13261a}
+    .btn-danger{border-color:#7a2e2a;background:#2a1717}
+    .btn-warn{border-color:#6a5320;background:#2a2112}
+    .result{margin-top:16px;background:#101924;border:1px solid #2a3a4d;border-radius:8px;padding:12px;font-size:12px;color:#c8d7e6;white-space:pre-wrap;min-height:60px}
+    .links{display:flex;gap:8px;flex-wrap:wrap}
+    a{color:var(--accent);font-size:12px;text-decoration:none}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="topbar" style="position:static;border-radius:10px">
+      <div>
+        <h1>Employee Test Portal</h1>
+        <p class="sub">Send simulated employee status events to verify the admin dashboard and alert triggers.</p>
+      </div>
+      <div class="links">
+        <a class="btn" href="/" target="_blank">Open admin dashboard</a>
+        <button class="btn" id="logoutBtn">Logout</button>
+      </div>
+    </header>
+
+    <div class="notice"><strong>Test mode:</strong> events sent here are manually simulated, not real webcam/AI detections. The admin dashboard marks them with <code>source: employee_test_portal</code> and <code>test_mode: true</code>.</div>
+
+    <section class="panel panel">
+      <div class="who">
+        <div>
+          <strong id="employeeName">Loading…</strong>
+          <div class="meta" id="employeeMeta"></div>
+        </div>
+        <div class="pill pill-muted" id="authStatus">Checking session…</div>
+      </div>
+
+      <div class="controls">
+        <div class="control">
+          <label for="confidence">Confidence</label>
+          <input id="confidence" type="number" min="0" max="1" step="0.05" value="0.8" />
+        </div>
+        <div class="control">
+          <label for="duration">Observation window (seconds)</label>
+          <input id="duration" type="number" min="5" max="600" step="5" value="45" />
+        </div>
+        <div class="control">
+          <label for="observations">Number of events</label>
+          <input id="observations" type="number" min="1" max="20" step="1" value="6" />
+        </div>
+      </div>
+
+      <div class="buttons">
+        <button class="btn btn-reset" data-status="working_present" data-observations="1" data-duration="5">Working / Present (clear alerts)</button>
+        <button class="btn btn-warn" data-status="temporarily_looking_away">Temporarily Looking Away</button>
+        <button class="btn btn-danger" data-status="possibly_using_mobile_phone" data-observations="6" data-duration="45">Trigger: Possible Phone Usage</button>
+        <button class="btn btn-danger" data-status="possibly_sleeping" data-observations="6" data-duration="35">Trigger: Possible Sleeping</button>
+        <button class="btn btn-warn" data-status="away_from_desk" data-observations="6" data-duration="50">Trigger: Away From Desk</button>
+        <button class="btn btn-warn" data-status="no_person_detected" data-observations="6" data-duration="50">Trigger: No Person Detected</button>
+        <button class="btn btn-warn" data-status="computer_idle" data-observations="6" data-duration="90">Trigger: Computer Idle</button>
+        <button class="btn btn-danger" data-status="camera_unavailable" data-observations="2" data-duration="10">Trigger: Camera Unavailable</button>
+      </div>
+
+      <div class="result" id="result">Ready. Choose a trigger above, then check the admin dashboard.</div>
+    </section>
+  </main>
+  <script src="/employee/app.js"></script>
+</body>
+</html>

@@ -41,6 +41,16 @@ export function openDb(dbPath) {
       created_at TEXT NOT NULL,
       last_login_at TEXT
     );
+    CREATE TABLE IF NOT EXISTS employee_users (
+      employee_id TEXT PRIMARY KEY,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      must_change_password INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      last_login_at TEXT,
+      FOREIGN KEY(employee_id) REFERENCES employees(id)
+    );
     CREATE TABLE IF NOT EXISTS agents (
       id TEXT PRIMARY KEY,
       employee_id TEXT NOT NULL,
@@ -88,12 +98,42 @@ export function openDb(dbPath) {
       resolved_at TEXT,
       acknowledged_at TEXT,
       acknowledged_by TEXT,
-      metadata_json TEXT,
-      UNIQUE(employee_id, type, status)
+      metadata_json TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_status_emp_time ON status_events(employee_id, observed_at DESC);
     CREATE INDEX IF NOT EXISTS idx_alerts_emp_status ON alerts(employee_id, status);
   `);
+
+  const alertsTable = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='alerts'").get();
+  if (alertsTable && alertsTable.sql && alertsTable.sql.includes('UNIQUE')) {
+    db.pragma('foreign_keys = OFF');
+    db.transaction(() => {
+      db.exec(`
+        ALTER TABLE alerts RENAME TO alerts_old;
+        CREATE TABLE alerts (
+          id TEXT PRIMARY KEY,
+          employee_id TEXT NOT NULL,
+          agent_id TEXT,
+          type TEXT NOT NULL,
+          severity TEXT NOT NULL,
+          message TEXT NOT NULL,
+          confidence REAL,
+          status TEXT NOT NULL DEFAULT 'open',
+          started_at TEXT NOT NULL,
+          last_seen_at TEXT NOT NULL,
+          resolved_at TEXT,
+          acknowledged_at TEXT,
+          acknowledged_by TEXT,
+          metadata_json TEXT
+        );
+        INSERT INTO alerts (id,employee_id,agent_id,type,severity,message,confidence,status,started_at,last_seen_at,resolved_at,acknowledged_at,acknowledged_by,metadata_json)
+          SELECT id,employee_id,agent_id,type,severity,message,confidence,status,started_at,last_seen_at,resolved_at,acknowledged_at,acknowledged_by,metadata_json FROM alerts_old;
+        DROP TABLE alerts_old;
+      `);
+    })();
+    db.pragma('foreign_keys = ON');
+  }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_open_unique ON alerts(employee_id,type) WHERE status='open';");
 
   const now = new Date().toISOString();
   const adminCount = db.prepare("SELECT COUNT(*) as c FROM admin_users WHERE username='admin'").get().c;
@@ -125,6 +165,19 @@ export function openDb(dbPath) {
       }
     });
     seed();
+  }
+
+  const empUserCount = db.prepare('SELECT COUNT(*) as c FROM employee_users').get().c;
+  if (empUserCount < 100) {
+    const insUser = db.prepare('INSERT OR IGNORE INTO employee_users (employee_id,username,password_hash,password_salt,must_change_password,created_at) VALUES (?,?,?,?,?,?)');
+    const seedUsers = db.transaction(() => {
+      for (let i = 1; i <= 100; i++) {
+        const id = `emp-${i}`;
+        const { salt, hash } = hashPassword('emp123');
+        insUser.run(id, id, hash, salt, 1, now);
+      }
+    });
+    seedUsers();
   }
   return db;
 }

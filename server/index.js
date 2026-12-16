@@ -7,7 +7,7 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
 import { v4 as uuidv4 } from 'uuid';
 import { openDb, seedAgent, verifyPassword } from './db.js';
-import { RegisterSchema, StatusEventSchema } from './validation.js';
+import { RegisterSchema, StatusEventSchema, EmployeeLoginSchema, EmployeeTestEventSchema } from './validation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -15,6 +15,7 @@ const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'ems.d
 const db = openDb(DB_PATH);
 const SESSION_SECRET = process.env.SESSION_SECRET || 'ems-dev-session-secret-change-me';
 const sessions = new Map();
+const employeeSessions = new Map();
 
 const app = express();
 app.set('trust proxy', 1);
@@ -40,6 +41,21 @@ function requireAuth(req,res,next){
   next();
 }
 
+function createEmployeeSession(employeeId){
+  const token = crypto.randomBytes(32).toString('hex');
+  employeeSessions.set(token, { employeeId, createdAt: Date.now(), expiresAt: Date.now() + 8*60*60*1000 });
+  return token;
+}
+function requireEmployeeAuth(req,res,next){
+  const token = parseCookies(req).emp_session;
+  const session = employeeSessions.get(token);
+  if(!session || session.expiresAt < Date.now()) return res.status(401).json({error:'authentication_required'});
+  const employee = db.prepare('SELECT id, name, role, department FROM employees WHERE id=?').get(session.employeeId);
+  if(!employee) return res.status(401).json({error:'invalid_session'});
+  req.employee = employee;
+  next();
+}
+
 app.get('/api/health', (_req,res)=> res.json({ok:true, time: nowIso()}));
 app.post('/api/auth/login', (req,res)=>{
   const username = String(req.body?.username||'').trim();
@@ -58,6 +74,96 @@ app.post('/api/auth/logout', (req,res)=>{
   res.json({ok:true});
 });
 app.get('/api/auth/me', requireAuth, (req,res)=> res.json({ ok:true, admin:req.admin }));
+
+app.post('/api/employee/login', (req,res)=>{
+  const parsed = EmployeeLoginSchema.safeParse(req.body);
+  if(!parsed.success) return res.status(400).json({error: parsed.error.flatten()});
+  const { username, password } = parsed.data;
+  const user = db.prepare(`SELECT u.*, e.name, e.role, e.department FROM employee_users u JOIN employees e ON e.id=u.employee_id WHERE u.username=?`).get(username);
+  if(!user || !verifyPassword(password, user.password_salt, user.password_hash)) return res.status(401).json({error:'invalid_credentials'});
+  const token = createEmployeeSession(user.employee_id);
+  db.prepare('UPDATE employee_users SET last_login_at=? WHERE employee_id=?').run(nowIso(), user.employee_id);
+  res.setHeader('Set-Cookie', `emp_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${8*60*60}`);
+  res.json({ ok:true, employee:{ id:user.employee_id, name:user.name, role:user.role, department:user.department, must_change_password: !!user.must_change_password } });
+});
+app.post('/api/employee/logout', (req,res)=>{
+  const token = parseCookies(req).emp_session;
+  if(token) employeeSessions.delete(token);
+  res.setHeader('Set-Cookie', 'emp_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
+  res.json({ok:true});
+});
+app.get('/api/employee/me', requireEmployeeAuth, (req,res)=> res.json({ ok:true, employee:req.employee }));
+
+app.post('/api/employee/test-event', requireEmployeeAuth, (req,res)=>{
+  const parsed = EmployeeTestEventSchema.safeParse(req.body);
+  if(!parsed.success) return res.status(400).json({error: parsed.error.flatten()});
+  const p = parsed.data;
+  const employeeId = req.employee.id;
+  const agentId = `test-agent-${employeeId}`;
+  const policy = {
+    monitoring_enabled: true,
+    camera_enabled: true,
+    snapshot_storage: false,
+    alert_thresholds: { away_seconds:30, idle_seconds:60, phone_seconds:20, sleeping_seconds:15, repeat_window_seconds:300 }
+  };
+  seedAgent(db, { id:agentId, employee_id:employeeId, computer_name:'Employee Test Portal', policy_json:policy });
+
+  const opened = new Set();
+  const resolved = new Set();
+  const base = Date.now();
+  const spanMs = p.duration_seconds * 1000;
+  for(let i=0;i<p.observations;i++){
+    const observed_at = new Date(base - spanMs + Math.round((spanMs*i)/Math.max(1,p.observations-1))).toISOString();
+    const idleSeconds = p.status === 'computer_idle' ? Math.round((p.duration_seconds*i)/Math.max(1,p.observations-1)) : p.idle_seconds;
+    const confidence = Math.min(1, Number((p.confidence + (i>0 ? 0.01*i : 0)).toFixed(3)));
+    const event = {
+      agent_id: agentId,
+      employee_id: employeeId,
+      status: p.status,
+      confidence,
+      observed_at,
+      camera_available: p.status !== 'camera_unavailable',
+      monitoring_active: true,
+      paused: false,
+      computer_activity: {
+        idle_seconds: idleSeconds,
+        active_window: 'EMS Employee Test Portal',
+        active_app: 'ems-test-portal',
+        is_idle: p.status === 'computer_idle' || idleSeconds >= 60
+      },
+      details: {
+        reason: `manual_test_event_${p.status}`,
+        source: 'employee_test_portal',
+        test_mode: true,
+        consecutive_observations: i+1,
+        face_detected: !['no_person_detected','away_from_desk','camera_unavailable'].includes(p.status),
+        idle_seconds: idleSeconds
+      }
+    };
+    const row = {
+      id: uuidv4(), employee_id: employeeId, agent_id: agentId, status: event.status,
+      confidence: event.confidence, details_json: JSON.stringify(event.details),
+      computer_activity: event.computer_activity.is_idle ? 'idle' : 'active',
+      camera_available: event.camera_available ? 1:0,
+      monitoring_active: 1, observed_at, created_at: nowIso()
+    };
+    db.prepare(`INSERT INTO status_events (id,employee_id,agent_id,status,confidence,details_json,computer_activity,camera_available,monitoring_active,observed_at,created_at)
+      VALUES (@id,@employee_id,@agent_id,@status,@confidence,@details_json,@computer_activity,@camera_available,@monitoring_active,@observed_at,@created_at)`).run(row);
+    db.prepare('UPDATE agents SET last_seen_at=?, camera_available=?, monitoring_active=?, paused=? WHERE id=?')
+      .run(observed_at, row.camera_available, row.monitoring_active, 0, agentId);
+    const result = evaluateAlerts(event, policy);
+    result.openAlerts.forEach(a=> opened.add(a.type));
+    result.resolvedTypes.forEach(t=> resolved.add(t));
+  }
+  const payload = getEmployeeState(employeeId);
+  broadcast({ type:'status_update', payload });
+  broadcast({ type:'alerts_update', payload: { employee_id:employeeId, openAlerts:payload.openAlerts } });
+  res.json({ ok:true, events_created:p.observations, alerts_opened:[...opened], alerts_resolved:[...resolved] });
+});
+
+app.get('/employee/login', (req,res)=> res.sendFile(path.join(__dirname,'..','dashboard','employee','login.html')));
+app.get('/employee', (req,res)=> res.sendFile(path.join(__dirname,'..','dashboard','employee','index.html')));
+app.get('/employee/app.js', requireEmployeeAuth, (req,res)=> res.sendFile(path.join(__dirname,'..','dashboard','employee','app.js')));
 
 app.use(express.static(path.join(__dirname, '..', 'dashboard')));
 app.get('/', (req,res)=> res.sendFile(path.join(__dirname,'..','dashboard','index.html')));

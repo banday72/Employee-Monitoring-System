@@ -57,3 +57,16 @@ export const StatusEventSchema = z.object({
   }).default({}),
   snapshot_jpg_base64: z.string().max(300000).optional()
 });
+
+export const EmployeeLoginSchema = z.object({
+  username: z.string().min(1),
+  password: z.string().min(1)
+});
+
+export const EmployeeTestEventSchema = z.object({
+  status: StatusEventSchema.shape.status,
+  confidence: z.number().min(0).max(1).default(0.8),
+  observations: z.number().int().min(1).max(20).default(6),
+  duration_seconds: z.number().int().min(5).max(600).default(45),
+  idle_seconds: z.number().min(0).default(0)
+});

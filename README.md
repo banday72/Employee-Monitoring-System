@@ -68,6 +68,12 @@ npm run start
 ```
 Open: `http://localhost:3000` → login with **admin** / **admin123** (change before production). The SQLite DB is seeded with 100 employees on first run.
 
+Employee alert-trigger testing (simulated events, not real AI detection):
+- Open `http://localhost:3000/employee/login`
+- Login with **emp-1** / **emp123** (works for `emp-1` … `emp-100`)
+- Click a trigger button (phone usage / sleeping / away / camera unavailable) and watch the admin dashboard.
+- The admin card shows `(TEST)` and `source: employee_test_portal` so simulated data is never confused with confirmed monitoring data.
+
 ### 2) Start desktop agent (on employee machine)
 ```bat
 cd "C:\Users\ahmedbanday\Downloads\Employee Monitoring System\agent"

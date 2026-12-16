@@ -138,7 +138,7 @@ function renderEmployees(){
     node.querySelector('.meta').textContent = `${e.role || '—'} • ${e.department || '—'} • ${e.email || 'no email'}`;
     const badge = node.querySelector('.status-badge');
     const st = ev?.status || (agent ? 'no_recent_event' : 'offline');
-    badge.textContent = humanStatus(st);
+    badge.textContent = humanStatus(st) + (ev?.details?.test_mode ? ' (TEST)' : '');
     badge.className = `status-badge ${statusClass(st)}`;
 
     const consent = node.querySelector('.consent');
@@ -171,7 +171,9 @@ function renderEmployees(){
       phone_detected_ratio: ev.details?.phone_detected_ratio,
       consecutive_observations: ev.details?.consecutive_observations,
       active_window: ev.details?.active_window,
-      idle_seconds: ev.details?.idle_seconds
+      idle_seconds: ev.details?.idle_seconds,
+      source: ev.details?.source,
+      test_mode: ev.details?.test_mode
     } : { note: 'No AI observation received yet.' };
     node.querySelector('.v-details').textContent = JSON.stringify(detailObj, null, 2);
 
