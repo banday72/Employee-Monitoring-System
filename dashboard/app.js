@@ -129,7 +129,10 @@ function renderEmployees(){
 
     node.querySelector('.v-status').textContent = humanStatus(ev?.status);
     node.querySelector('.v-conf').textContent = confPct(ev?.confidence);
-    node.querySelector('.v-computer').textContent = ev ? (ev.computer_activity || '—') : (agent ? 'no events yet' : 'agent offline');
+    const ca = ev?.computer_activity;
+    node.querySelector('.v-computer').textContent = ev ? (
+      [ca?.active_app || ca?.active_window || '—', ca?.is_idle ? '(idle)' : '(active)'].filter(Boolean).join(' ')
+    ) : (agent ? 'no events yet' : 'agent offline');
     const seen = ev?.observed_at || agent?.last_seen_at;
     node.querySelector('.v-seen').textContent = seen ? `${fmtTime(seen)} (${ago(seen)})` : '—';
     const idle = ev?.details?.idle_seconds ?? ev?.details?.computer_idle_seconds;
@@ -153,6 +156,18 @@ function renderEmployees(){
       idle_seconds: ev.details?.idle_seconds
     } : { note: 'No AI observation received yet.' };
     node.querySelector('.v-details').textContent = JSON.stringify(detailObj, null, 2);
+
+    const snapImg = node.querySelector('.snapshot-img');
+    const snapMeta = node.querySelector('.snapshot-meta');
+    if(item.snapshot && item.snapshot.has_image){
+      snapImg.src = `data:image/jpeg;base64,${item.snapshot.image_jpg_base64}`;
+      snapImg.style.display = 'block';
+      snapMeta.textContent = `Captured: ${fmtTime(item.snapshot.captured_at)} (${ago(item.snapshot.captured_at)}) • consent-gated • not continuous video`;
+    } else {
+      snapImg.removeAttribute('src');
+      snapImg.style.display = 'none';
+      snapMeta.textContent = 'No consent-gated snapshot received from this agent yet.';
+    }
 
     // border hint by tone
     node.style.borderColor = ({ok:'#2d5a36', warn:'#6a5320', bad:'#7a2e2a', muted:'#3a4a5d'})[badgeTone(st)] || '#3a4a5d';

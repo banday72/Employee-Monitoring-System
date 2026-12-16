@@ -21,6 +21,10 @@ h1{margin:0;font-size:22px} h2{margin:0;font-size:16px} .sub{margin:6px 0 0;colo
 .preview-wrap{margin:10px 0 12px}
 .preview-placeholder{background:#0e1620;border:1px dashed #3a4d63;border-radius:8px;padding:14px;min-height:92px;display:flex;flex-direction:column;justify-content:center}
 .preview-title{font-size:13px;font-weight:600;margin-bottom:6px;color:#cfe2f5}.preview-sub{font-size:12px;color:var(--muted);line-height:1.45}
+.snapshot-box{margin-top:10px;background:#0b131d;border:1px solid #2b3c50;border-radius:8px;overflow:hidden}
+.snapshot-title{font-size:11px;color:var(--muted);padding:6px 8px;border-bottom:1px solid #223245}
+.snapshot-img{display:none;width:100%;height:130px;object-fit:cover;background:#08101a}
+.snapshot-meta{font-size:11px;color:var(--muted);padding:5px 8px}
 .consent{margin-top:8px;font-size:12px}.consent.ok{color:#9be3a7}.consent.no{color:#ffcc80}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
 .kv{font-size:12px;min-width:0}.kv span{display:block;color:var(--muted);margin-bottom:3px}.kv strong{font-size:12px;color:#edf3f8;word-break:break-word}

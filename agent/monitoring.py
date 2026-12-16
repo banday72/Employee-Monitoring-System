@@ -9,12 +9,46 @@ except Exception:  # optional dependency at runtime
     mouse = None
     keyboard = None
 
+try:
+    import ctypes
+    from ctypes import wintypes
+except Exception:
+    ctypes = None
+    wintypes = None
+
+
+def default_active_window():
+    if ctypes is None or wintypes is None:
+        return '', ''
+    try:
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return '', ''
+        length = user32.GetWindowTextLengthW(hwnd)
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buf, length + 1)
+        title = buf.value or ''
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        app = ''
+        try:
+            import psutil
+            app = psutil.Process(pid.value).name()
+        except Exception:
+            pass
+        return title, app
+    except Exception:
+        return '', ''
+
 
 @dataclass
 class ActivitySnapshot:
     idle_seconds: float
     is_idle: bool
     last_input_at: float
+    active_window: str = ''
+    active_app: str = ''
 
 
 class ActivityMonitor:
@@ -64,7 +98,8 @@ class ActivityMonitor:
         with self._lock:
             last = self._last_input_at
         idle = max(0.0, time.time() - last)
-        return ActivitySnapshot(idle_seconds=round(idle, 1), is_idle=idle >= self.idle_threshold_seconds, last_input_at=last)
+        title, app = default_active_window()
+        return ActivitySnapshot(idle_seconds=round(idle, 1), is_idle=idle >= self.idle_threshold_seconds, last_input_at=last, active_window=title, active_app=app)
 
 
 class ObservationWindow:

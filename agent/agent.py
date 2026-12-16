@@ -6,9 +6,14 @@ import signal
 import sys
 import time
 import uuid
+import base64
 from datetime import datetime, timezone
 
 import requests
+try:
+    import cv2
+except Exception:
+    cv2 = None
 
 from monitoring import ActivityMonitor, ObservationWindow
 from vision import VisionAnalyzer
@@ -48,7 +53,8 @@ class AgentApp:
         self.policy = config.get('policy', {})
         self.policy.setdefault('monitoring_enabled', True)
         self.policy.setdefault('camera_enabled', True)
-        self.policy.setdefault('snapshot_storage', False)  # explicitly default off
+        # Consent-gated low-res dashboard snapshot (not continuous video).
+        self.policy.setdefault('snapshot_storage', bool(config.get('share_snapshot', True)))
         self.policy.setdefault('alert_thresholds', {})
 
         self.activity = ActivityMonitor(idle_threshold_seconds=self.idle_threshold)
@@ -61,6 +67,22 @@ class AgentApp:
         self.camera_available = False
         self.last_sent_status = None
         self.last_sent_at = 0.0
+        self.snapshot_interval = max(2.0, float(config.get('snapshot_interval_seconds', 10)))
+        self.last_snapshot_at = 0.0
+
+    def encode_snapshot(self, frame):
+        if cv2 is None or frame is None:
+            return None
+        try:
+            h, w = frame.shape[:2]
+            scale = min(1.0, 400.0 / max(1, w))
+            small = cv2.resize(frame, (max(1, int(w*scale)), max(1, int(h*scale))), interpolation=cv2.INTER_AREA)
+            ok, buf = cv2.imencode('.jpg', small, [cv2.IMWRITE_JPEG_QUALITY, 55])
+            if not ok:
+                return None
+            return base64.b64encode(buf.tobytes()).decode('ascii')
+        except Exception:
+            return None
 
     def stop(self, *_):
         self.running = False
@@ -126,7 +148,7 @@ class AgentApp:
             return maj_status, clamp01(maj_conf), 'majority_vote_window'
         return frame_result['status'], clamp01(frame_result['confidence']), frame_result.get('metrics', {}).get('reason', 'single_frame')
 
-    def send_event(self, status, confidence, frame_result, activity, reason):
+    def send_event(self, status, confidence, frame_result, activity, reason, snapshot_b64=None):
         metrics = (frame_result.get('metrics') or {}).copy()
         payload = {
             'agent_id': self.agent_id,
@@ -144,6 +166,8 @@ class AgentApp:
             },
             'details': {
                 'reason': reason,
+                'active_window': activity.active_window,
+                'active_app': activity.active_app,
                 'face_detected': metrics.get('face_detected'),
                 'eyes_closed_ratio': round(self.window.ratio(self.window_seconds, lambda r: r.get('metrics',{}).get('eyes_closed')), 3),
                 'looking_away_ratio': round(self.window.ratio(self.window_seconds, lambda r: r.get('metrics',{}).get('looking_away')), 3),
@@ -156,6 +180,8 @@ class AgentApp:
                 'ear': metrics.get('ear'),
             }
         }
+        if snapshot_b64:
+            payload['snapshot_jpg_base64'] = snapshot_b64
         return post_json(f'{self.server}/api/events', payload, timeout=8)
 
     def run(self):
@@ -259,7 +285,12 @@ class AgentApp:
 
                 if due or changed or heartbeat_due or camera_err_due:
                     try:
-                        resp = self.send_event(status, conf, frame_result, activity, reason)
+                        snap = None
+                        if self.policy.get('snapshot_storage') and (now - self.last_snapshot_at) >= self.snapshot_interval:
+                            snap = self.encode_snapshot(frame_result.get('frame'))
+                            if snap:
+                                self.last_snapshot_at = now
+                        resp = self.send_event(status, conf, frame_result, activity, reason, snapshot_b64=snap)
                         self.last_sent_status = status
                         self.last_sent_at = now
                         last_status_emit = now

@@ -6,6 +6,8 @@
   "consent_confirmed": true,
   "camera_index": 0,
   "show_preview": true,
+  "share_snapshot": true,
+  "snapshot_interval_seconds": 10,
   "sample_interval_seconds": 3,
   "smoothing_window_seconds": 20,
   "idle_threshold_seconds": 120,

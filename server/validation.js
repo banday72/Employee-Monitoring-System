@@ -41,8 +41,9 @@ export const StatusEventSchema = z.object({
   computer_activity: z.object({
     idle_seconds: z.number().min(0).default(0),
     active_window: z.string().optional().default(''),
+    active_app: z.string().optional().default(''),
     is_idle: z.boolean().optional().default(false)
-  }).default({idle_seconds:0, active_window:'', is_idle:false}),
+  }).default({idle_seconds:0, active_window:'', active_app:'', is_idle:false}),
   details: z.object({
     reason: z.string().optional(),
     face_detected: z.boolean().optional(),
@@ -50,6 +51,9 @@ export const StatusEventSchema = z.object({
     looking_away_ratio: z.number().optional(),
     phone_detected_ratio: z.number().optional(),
     consecutive_observations: z.number().int().optional(),
-    fps: z.number().optional()
-  }).default({})
+    fps: z.number().optional(),
+    active_window: z.string().optional(),
+    active_app: z.string().optional()
+  }).default({}),
+  snapshot_jpg_base64: z.string().max(300000).optional()
 });

@@ -15,7 +15,7 @@ const db = openDb(DB_PATH);
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '256kb' }));
+app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, '..', 'dashboard')));
 
 const server = http.createServer(app);
@@ -30,7 +30,14 @@ function getEmployeeState(employeeId){
   const agent = db.prepare('SELECT * FROM agents WHERE employee_id=? ORDER BY last_seen_at DESC LIMIT 1').get(employeeId);
   const lastEvent = db.prepare('SELECT * FROM status_events WHERE employee_id=? ORDER BY observed_at DESC LIMIT 1').get(employeeId);
   const openAlerts = db.prepare("SELECT * FROM alerts WHERE employee_id=? AND status='open' ORDER BY last_seen_at DESC").all(employeeId);
-  return { employee: emp, agent, lastEvent: lastEvent ? normalizeEvent(lastEvent) : null, openAlerts: openAlerts.map(normalizeAlert) };
+  const snapshot = db.prepare('SELECT employee_id, captured_at, updated_at, image_jpg_base64 FROM agent_snapshots WHERE employee_id=?').get(employeeId);
+  return {
+    employee: emp,
+    agent,
+    lastEvent: lastEvent ? normalizeEvent(lastEvent) : null,
+    openAlerts: openAlerts.map(normalizeAlert),
+    snapshot: snapshot ? { ...snapshot, has_image: !!snapshot.image_jpg_base64 } : null
+  };
 }
 
 function normalizeEvent(row){
@@ -117,6 +124,12 @@ function evaluateAlerts(event, policy){
 
 app.get('/api/health', (_req,res)=> res.json({ok:true, time: nowIso()}));
 
+app.get('/api/snapshots/:employeeId', (req,res)=>{
+  const row = db.prepare('SELECT image_jpg_base64, captured_at, updated_at FROM agent_snapshots WHERE employee_id=?').get(req.params.employeeId);
+  if(!row || !row.image_jpg_base64) return res.status(404).json({error:'no_snapshot'});
+  res.json({ image_jpg_base64: row.image_jpg_base64, captured_at: row.captured_at, updated_at: row.updated_at });
+});
+
 app.get('/api/employees', (_req,res)=>{
   res.json(listDashboard());
 });
@@ -156,6 +169,13 @@ app.post('/api/events', (req,res)=>{
     VALUES (@id,@employee_id,@agent_id,@status,@confidence,@details_json,@computer_activity,@camera_available,@monitoring_active,@observed_at,@created_at)`).run(row);
   db.prepare('UPDATE agents SET last_seen_at=?, camera_available=?, monitoring_active=?, paused=? WHERE id=?')
     .run(observed_at, row.camera_available, row.monitoring_active, e.paused?1:0, e.agent_id);
+
+  if(e.snapshot_jpg_base64 && policy.snapshot_storage){
+    db.prepare(`INSERT INTO agent_snapshots (agent_id,employee_id,image_jpg_base64,captured_at,updated_at)
+      VALUES (?,?,?,?,?)
+      ON CONFLICT(agent_id) DO UPDATE SET image_jpg_base64=excluded.image_jpg_base64, captured_at=excluded.captured_at, updated_at=excluded.updated_at`)
+      .run(e.agent_id, e.employee_id, e.snapshot_jpg_base64, observed_at, nowIso());
+  }
 
   const alertResult = evaluateAlerts({ ...e, observed_at }, policy);
   const payload = getEmployeeState(e.employee_id);

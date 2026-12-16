@@ -27,6 +27,14 @@ export function openDb(dbPath) {
       policy_json TEXT,
       FOREIGN KEY(employee_id) REFERENCES employees(id)
     );
+    CREATE TABLE IF NOT EXISTS agent_snapshots (
+      agent_id TEXT PRIMARY KEY,
+      employee_id TEXT NOT NULL,
+      image_jpg_base64 TEXT,
+      captured_at TEXT,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY(employee_id) REFERENCES employees(id)
+    );
     CREATE TABLE IF NOT EXISTS status_events (
       id TEXT PRIMARY KEY,
       employee_id TEXT NOT NULL,
