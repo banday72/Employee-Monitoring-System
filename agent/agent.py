@@ -7,6 +7,7 @@ import sys
 import time
 import uuid
 import base64
+import getpass
 from datetime import datetime, timezone
 
 import requests
@@ -28,13 +29,6 @@ def load_config(path):
         return json.load(f)
 
 
-def post_json(url, payload, timeout=5):
-    r = requests.post(url, json=payload, timeout=timeout)
-    if not r.ok:
-        raise RuntimeError(f'HTTP {r.status_code}: {r.text[:500]}')
-    return r.json()
-
-
 def clamp01(v):
     return max(0.0, min(1.0, float(v)))
 
@@ -43,8 +37,11 @@ class AgentApp:
     def __init__(self, config):
         self.cfg = config
         self.server = config.get('server_url', 'http://localhost:3000').rstrip('/')
-        self.employee_id = config['employee_id']
-        self.agent_id = config.get('agent_id') or f"agent-{self.employee_id}-{uuid.uuid4().hex[:8]}"
+        self.http = requests.Session()
+        self.token = None
+        self.employee_name = None
+        self.employee_id = config.get('employee_id')
+        self.agent_id = config.get('agent_id') or f"agent-{self.employee_id or 'user'}-{uuid.uuid4().hex[:8]}"
         self.computer_name = config.get('computer_name') or platform.node()
         self.interval = float(config.get('sample_interval_seconds', 3))
         self.window_seconds = int(config.get('smoothing_window_seconds', 20))
@@ -88,6 +85,28 @@ class AgentApp:
     def stop(self, *_):
         self.running = False
 
+    def api_post(self, path, payload, timeout=8):
+        headers = {}
+        if self.token:
+            headers['Authorization'] = f'Bearer {self.token}'
+        r = self.http.post(f'{self.server}{path}', json=payload, headers=headers, timeout=timeout)
+        if not r.ok:
+            raise RuntimeError(f'HTTP {r.status_code}: {r.text[:500]}')
+        return r.json()
+
+    def login(self):
+        default_username = self.cfg.get('username') or self.employee_id or ''
+        username = os.environ.get('EMS_EMPLOYEE_USERNAME') or input(f'Employee username [{default_username}]: ').strip() or default_username
+        password = os.environ.get('EMS_EMPLOYEE_PASSWORD') or getpass.getpass('Employee password: ')
+        data = self.api_post('/api/agent/login', {'username':username, 'password':password}, timeout=8)
+        self.token = data['token']
+        self.employee_id = data['employee']['id']
+        self.employee_name = data['employee']['name']
+        if not self.cfg.get('agent_id'):
+            self.agent_id = f"agent-{self.employee_id}-{uuid.uuid4().hex[:8]}"
+        print(f"[EMS Agent] Logged in as {self.employee_name} ({self.employee_id})")
+        return data
+
     def register(self):
         payload = {
             'agent_id': self.agent_id,
@@ -97,7 +116,7 @@ class AgentApp:
             'consent_confirmed': bool(self.cfg.get('consent_confirmed', False)),
             'policy': self.policy,
         }
-        return post_json(f'{self.server}/api/agents/register', payload, timeout=8)
+        return self.api_post('/api/agents/register', payload, timeout=8)
 
     def decide_status(self, frame_result, activity):
         # Priority: paused/manual inactive > camera unavailable > computer idle > smoothed vision status
@@ -183,14 +202,20 @@ class AgentApp:
         }
         if snapshot_b64:
             payload['snapshot_jpg_base64'] = snapshot_b64
-        return post_json(f'{self.server}/api/events', payload, timeout=8)
+        return self.api_post('/api/events', payload, timeout=8)
 
     def run(self):
         signal.signal(signal.SIGINT, self.stop)
         signal.signal(signal.SIGTERM, self.stop)
 
-        print(f"[EMS Agent] Starting for employee={self.employee_id} agent={self.agent_id}")
-        print(f"[EMS Agent] Server: {self.server}")
+        print('[EMS Agent] Starting...')
+        print(f'[EMS Agent] Server: {self.server}')
+        try:
+            self.login()
+        except Exception as e:
+            print(f'[EMS Agent] Login failed: {e}')
+            return 2
+        print(f'[EMS Agent] Agent id={self.agent_id}')
         if not self.cfg.get('consent_confirmed'):
             print('[EMS Agent] Consent not confirmed in config. Agent will not monitor.')
         if not self.policy.get('monitoring_enabled', True):

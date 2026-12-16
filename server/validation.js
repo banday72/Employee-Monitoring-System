@@ -13,8 +13,8 @@ export const RegisterSchema = z.object({
     alert_thresholds: z.object({
       away_seconds: z.number().int().min(10).default(300),
       idle_seconds: z.number().int().min(10).default(300),
-      phone_seconds: z.number().int().min(10).default(120),
-      sleeping_seconds: z.number().int().min(10).default(60),
+      phone_seconds: z.number().int().min(10).default(180),
+      sleeping_seconds: z.number().int().min(10).default(180),
       repeat_window_seconds: z.number().int().min(30).default(600)
     }).default({})
   }).default({})
@@ -58,15 +58,7 @@ export const StatusEventSchema = z.object({
   snapshot_jpg_base64: z.string().max(300000).optional()
 });
 
-export const EmployeeLoginSchema = z.object({
+export const AgentLoginSchema = z.object({
   username: z.string().min(1),
   password: z.string().min(1)
-});
-
-export const EmployeeTestEventSchema = z.object({
-  status: StatusEventSchema.shape.status,
-  confidence: z.number().min(0).max(1).default(0.8),
-  observations: z.number().int().min(1).max(20).default(6),
-  duration_seconds: z.number().int().min(5).max(600).default(45),
-  idle_seconds: z.number().min(0).default(0)
 });

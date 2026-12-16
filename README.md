@@ -68,20 +68,20 @@ npm run start
 ```
 Open: `http://localhost:3000` → login with **admin** / **admin123** (change before production). The SQLite DB is seeded with 100 employees on first run.
 
-Employee alert-trigger testing (simulated events, not real AI detection):
-- Open `http://localhost:3000/employee/login`
-- Login with **emp-1** / **emp123** (works for `emp-1` … `emp-100`)
-- Click a trigger button (phone usage / sleeping / away / camera unavailable) and watch the admin dashboard.
-- The admin card shows `(TEST)` and `source: employee_test_portal` so simulated data is never confused with confirmed monitoring data.
+There is **no employee web test portal**. Employees authenticate inside the desktop agent; only the real agent sends status events.
 
 ### 2) Start desktop agent (on employee machine)
 ```bat
 cd "C:\Users\ahmedbanday\Downloads\Employee Monitoring System\agent"
 copy config.example.json config.json
-REM edit config.json: set employee_id, consent_confirmed=true, server_url
+REM edit config.json: set username, consent_confirmed=true, server_url
 run_agent.bat
 ```
+The agent prompts for employee username/password on start. Default test logins: `emp-1` … `emp-100` with password `emp123` (change before production). After login, the agent runs local webcam/AI analysis continuously and posts real status events using a bearer token.
+
 Agent preview keys: `p` pause/resume, `q` quit.
+
+Automatic alert timing (from `config.json` policy): phone usage and sleeping require **180 seconds (3 minutes)** of repeated observations before an alert is raised; away/idle require 300 seconds. No manual trigger is needed.
 
 ## Config notes (`agent/config.json`)
 - `consent_confirmed`: must be `true` and employee must have consent recorded on server.
