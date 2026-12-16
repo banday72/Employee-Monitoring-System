@@ -3,7 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import Database from 'better-sqlite3';
 
-function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+export function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
   return { salt, hash };
 }
@@ -102,6 +102,19 @@ export function openDb(dbPath) {
     );
     CREATE INDEX IF NOT EXISTS idx_status_emp_time ON status_events(employee_id, observed_at DESC);
     CREATE INDEX IF NOT EXISTS idx_alerts_emp_status ON alerts(employee_id, status);
+  `);
+
+  const employeeColumns = db.prepare('PRAGMA table_info(employees)').all();
+  if (!employeeColumns.some((column) => column.name === 'manager_id')) {
+    db.exec('ALTER TABLE employees ADD COLUMN manager_id TEXT');
+  }
+  const adminColumns = db.prepare('PRAGMA table_info(admin_users)').all();
+  if (!adminColumns.some((column) => column.name === 'employee_id')) {
+    db.exec('ALTER TABLE admin_users ADD COLUMN employee_id TEXT');
+  }
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_employees_manager ON employees(manager_id);
+    CREATE INDEX IF NOT EXISTS idx_admin_users_role ON admin_users(role);
   `);
 
   const alertsTable = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='alerts'").get();

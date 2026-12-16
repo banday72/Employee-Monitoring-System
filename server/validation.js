@@ -62,3 +62,29 @@ export const AgentLoginSchema = z.object({
   username: z.string().min(1),
   password: z.string().min(1)
 });
+
+const DashboardRoleSchema = z.enum(['admin', 'hr', 'manager', 'networks']);
+
+export const AdminUserCreateSchema = z.object({
+  username: z.string().trim().min(1),
+  password: z.string().min(8),
+  role: DashboardRoleSchema,
+  employee_id: z.string().min(1).optional().nullable(),
+  must_change_password: z.boolean().optional().default(true)
+}).refine((value) => value.role !== 'manager' || !!value.employee_id, {
+  path: ['employee_id'],
+  message: 'manager role requires employee_id'
+});
+
+export const AdminUserUpdateSchema = z.object({
+  password: z.string().min(8).optional(),
+  role: DashboardRoleSchema.optional(),
+  employee_id: z.string().min(1).optional().nullable(),
+  must_change_password: z.boolean().optional()
+}).refine((value) => Object.keys(value).length > 0, {
+  message: 'at least one field is required'
+});
+
+export const ManagerAssignSchema = z.object({
+  manager_id: z.string().min(1).nullable()
+});
