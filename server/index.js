@@ -1,22 +1,70 @@
 ﻿import express from 'express';
 import cors from 'cors';
 import http from 'http';
+import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
 import { v4 as uuidv4 } from 'uuid';
-import { openDb, seedAgent } from './db.js';
+import { openDb, seedAgent, verifyPassword } from './db.js';
 import { RegisterSchema, StatusEventSchema } from './validation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'ems.db');
 const db = openDb(DB_PATH);
+const SESSION_SECRET = process.env.SESSION_SECRET || 'ems-dev-session-secret-change-me';
+const sessions = new Map();
 
 const app = express();
-app.use(cors());
+app.set('trust proxy', 1);
+app.use(cors({ credentials: true }));
 app.use(express.json({ limit: '1mb' }));
+
+function createSession(adminId){
+  const token = crypto.randomBytes(32).toString('hex');
+  sessions.set(token, { adminId, createdAt: Date.now(), expiresAt: Date.now() + 8*60*60*1000 });
+  return token;
+}
+function parseCookies(req){
+  const raw = req.headers.cookie || '';
+  return Object.fromEntries(raw.split(';').map(p=>{ const i=p.indexOf('='); return i===-1?[p.trim(),'']:[p.slice(0,i).trim(), decodeURIComponent(p.slice(i+1))]; }));
+}
+function requireAuth(req,res,next){
+  const token = parseCookies(req).ems_session;
+  const session = sessions.get(token);
+  if(!session || session.expiresAt < Date.now()) return res.status(401).json({error:'authentication_required'});
+  const admin = db.prepare('SELECT id, username, role FROM admin_users WHERE id=?').get(session.adminId);
+  if(!admin) return res.status(401).json({error:'invalid_session'});
+  req.admin = admin;
+  next();
+}
+
+app.get('/api/health', (_req,res)=> res.json({ok:true, time: nowIso()}));
+app.post('/api/auth/login', (req,res)=>{
+  const username = String(req.body?.username||'').trim();
+  const password = String(req.body?.password||'');
+  const admin = db.prepare('SELECT * FROM admin_users WHERE username=?').get(username);
+  if(!admin || !verifyPassword(password, admin.password_salt, admin.password_hash)) return res.status(401).json({error:'invalid_credentials'});
+  const token = createSession(admin.id);
+  db.prepare('UPDATE admin_users SET last_login_at=? WHERE id=?').run(nowIso(), admin.id);
+  res.setHeader('Set-Cookie', `ems_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${8*60*60}`);
+  res.json({ ok:true, admin:{ id:admin.id, username:admin.username, role:admin.role, must_change_password: !!admin.must_change_password } });
+});
+app.post('/api/auth/logout', (req,res)=>{
+  const token = parseCookies(req).ems_session;
+  if(token) sessions.delete(token);
+  res.setHeader('Set-Cookie', 'ems_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
+  res.json({ok:true});
+});
+app.get('/api/auth/me', requireAuth, (req,res)=> res.json({ ok:true, admin:req.admin }));
+
 app.use(express.static(path.join(__dirname, '..', 'dashboard')));
+app.get('/', (req,res)=> res.sendFile(path.join(__dirname,'..','dashboard','index.html')));
+app.get('/login', (req,res)=> res.sendFile(path.join(__dirname,'..','dashboard','login.html')));
+app.get('/app.js', requireAuth, (req,res)=> res.sendFile(path.join(__dirname,'..','dashboard','app.js')));
+
+app.use('/api', requireAuth);
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
@@ -121,8 +169,6 @@ function evaluateAlerts(event, policy){
   }
   return { openAlerts: open, resolvedTypes };
 }
-
-app.get('/api/health', (_req,res)=> res.json({ok:true, time: nowIso()}));
 
 app.get('/api/snapshots/:employeeId', (req,res)=>{
   const row = db.prepare('SELECT image_jpg_base64, captured_at, updated_at FROM agent_snapshots WHERE employee_id=?').get(req.params.employeeId);

@@ -10,8 +10,26 @@ const alarmTitle = document.getElementById('alarmTitle');
 const alarmText = document.getElementById('alarmText');
 const alarmToggleBtn = document.getElementById('alarmToggle');
 const silenceAlarmBtn = document.getElementById('silenceAlarm');
+const adminUserEl = document.getElementById('adminUser');
+const logoutBtn = document.getElementById('logoutBtn');
 
 const state = { employees: new Map(), alerts: [], alarmEnabled: true, alarmSilencedUntil: 0, lastAlarmKey: '' };
+
+async function checkAuth(){
+  try{
+    const r = await fetch('/api/auth/me');
+    if(!r.ok){ location.href='/login'; return false; }
+    const d = await r.json();
+    adminUserEl.textContent = `Admin: ${d.admin.username}`;
+    return true;
+  }catch(_){ location.href='/login'; return false; }
+}
+
+async function guardedFetch(url, opts){
+  const r = await fetch(url, opts);
+  if(r.status === 401){ location.href='/login'; throw new Error('authentication_required'); }
+  return r;
+}
 
 function fmtTime(iso){ if(!iso) return '—'; const d=new Date(iso); if(isNaN(d)) return iso; return d.toLocaleString(); }
 function ago(iso){ if(!iso) return '—'; const s=Math.max(0, Math.round((Date.now()-new Date(iso).getTime())/1000));
@@ -177,7 +195,7 @@ function renderEmployees(){
 
 async function loadAlerts(){
   const status = alertFilterEl.value;
-  const res = await fetch(`/api/alerts?status=${encodeURIComponent(status)}`);
+  const res = await guardedFetch(`/api/alerts?status=${encodeURIComponent(status)}`);
   state.alerts = await res.json();
   renderAlerts();
   updateAlarmBanner();
@@ -208,14 +226,14 @@ function renderAlerts(){
   }
   alertsEl.querySelectorAll('[data-ack]').forEach(btn=> btn.addEventListener('click', async ()=>{
     btn.disabled = true;
-    await fetch(`/api/alerts/${encodeURIComponent(btn.dataset.ack)}/ack`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({acknowledged_by:'dashboard-manager'})});
+    await guardedFetch(`/api/alerts/${encodeURIComponent(btn.dataset.ack)}/ack`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({acknowledged_by:'dashboard-manager'})});
     await loadAlerts();
     await refreshEmployees();
   }));
 }
 
 async function refreshEmployees(){
-  const res = await fetch('/api/employees');
+  const res = await guardedFetch('/api/employees');
   const data = await res.json();
   state.employees.clear();
   for(const item of data) state.employees.set(item.employee.id, item);
@@ -240,11 +258,12 @@ function connectWs(){
       if(p && p.employee && p.employee.id){ state.employees.set(p.employee.id, { ...(state.employees.get(p.employee.id)||{}), ...p }); renderEmployees(); }
       if(msg.type==='alerts_update') loadAlerts();
     } else if(msg.type==='agent_registered' || msg.type==='consent_update' || msg.type==='alert_ack'){
-      refreshEmployees(); loadAlerts();
+      refreshEmployees().catch(()=>{}); loadAlerts().catch(()=>{});
     }
   };
 }
 
+logoutBtn.addEventListener('click', async ()=>{ await fetch('/api/auth/logout',{method:'POST'}); location.href='/login'; });
 refreshAlertsBtn.addEventListener('click', loadAlerts);
 alertFilterEl.addEventListener('change', loadAlerts);
 alarmToggleBtn.addEventListener('click', ()=> setAlarmEnabled(!state.alarmEnabled));
@@ -252,9 +271,12 @@ silenceAlarmBtn.addEventListener('click', ()=>{ state.alarmSilencedUntil = Date.
 setInterval(()=>{ clockEl.textContent = new Date().toLocaleString(); }, 1000);
 clockEl.textContent = new Date().toLocaleString();
 setAlarmEnabled(true);
-refreshEmployees();
-loadAlerts();
-connectWs();
+checkAuth().then(ok=>{
+  if(!ok) return;
+  refreshEmployees();
+  loadAlerts();
+  connectWs();
+});
 setInterval(()=>{ // refresh relative times/idle display
   renderEmployees();
   updateAlarmBanner();

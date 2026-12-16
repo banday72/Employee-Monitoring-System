@@ -1,6 +1,21 @@
 ﻿import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import Database from 'better-sqlite3';
+
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return { salt, hash };
+}
+
+export function verifyPassword(password, salt, expected) {
+  try {
+    const actual = crypto.scryptSync(password, salt, 64).toString('hex');
+    return crypto.timingSafeEqual(Buffer.from(actual, 'hex'), Buffer.from(expected, 'hex'));
+  } catch {
+    return false;
+  }
+}
 
 export function openDb(dbPath) {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -15,6 +30,16 @@ export function openDb(dbPath) {
       department TEXT,
       consent_given INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS admin_users (
+      id TEXT PRIMARY KEY,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'admin',
+      must_change_password INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      last_login_at TEXT
     );
     CREATE TABLE IF NOT EXISTS agents (
       id TEXT PRIMARY KEY,
@@ -70,13 +95,36 @@ export function openDb(dbPath) {
     CREATE INDEX IF NOT EXISTS idx_alerts_emp_status ON alerts(employee_id, status);
   `);
 
+  const now = new Date().toISOString();
+  const adminCount = db.prepare("SELECT COUNT(*) as c FROM admin_users WHERE username='admin'").get().c;
+  if (adminCount === 0) {
+    const { salt, hash } = hashPassword('admin123');
+    db.prepare('INSERT INTO admin_users (id,username,password_hash,password_salt,role,must_change_password,created_at) VALUES (?,?,?,?,?,?,?)')
+      .run('admin-1', 'admin', hash, salt, 'admin', 1, now);
+  }
+
   const count = db.prepare('SELECT COUNT(*) as c FROM employees').get().c;
   if (count === 0) {
-    const now = new Date().toISOString();
     const ins = db.prepare('INSERT INTO employees (id,name,email,role,department,consent_given,created_at) VALUES (?,?,?,?,?,?,?)');
     ins.run('emp-1','Alex Morgan','alex.morgan@example.com','Software Engineer','Engineering',1,now);
     ins.run('emp-2','Sam Lee','sam.lee@example.com','Support Specialist','Support',1,now);
     ins.run('emp-3','Jordan Patel','jordan.patel@example.com','Analyst','Operations',0,now);
+  }
+
+  const seedCount = db.prepare("SELECT COUNT(*) as c FROM employees WHERE id LIKE 'emp-%'").get().c;
+  if (seedCount < 100) {
+    const roles = ['Software Engineer','Support Specialist','Analyst','QA Engineer','Designer','HR Executive','Finance Associate','Operations Manager'];
+    const departments = ['Engineering','Support','Operations','Design','HR','Finance'];
+    const ins = db.prepare('INSERT OR IGNORE INTO employees (id,name,email,role,department,consent_given,created_at) VALUES (?,?,?,?,?,?,?)');
+    const seed = db.transaction(() => {
+      for (let i = 4; i <= 100; i++) {
+        const id = `emp-${i}`;
+        const name = `Employee ${String(i).padStart(3, '0')}`;
+        const email = `employee${String(i).padStart(3, '0')}@example.com`;
+        ins.run(id, name, email, roles[i % roles.length], departments[i % departments.length], 1, now);
+      }
+    });
+    seed();
   }
   return db;
 }

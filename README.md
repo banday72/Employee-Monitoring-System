@@ -66,7 +66,7 @@ cd "C:\Users\ahmedbanday\Downloads\Employee Monitoring System"
 npm install
 npm run start
 ```
-Open: `http://localhost:3000`
+Open: `http://localhost:3000` → login with **admin** / **admin123** (change before production). The SQLite DB is seeded with 100 employees on first run.
 
 ### 2) Start desktop agent (on employee machine)
 ```bat
@@ -92,5 +92,5 @@ Agent preview keys: `p` pause/resume, `q` quit.
 ## Known limitations (prototype)
 - Phone-usage detection is a conservative heuristic (not an object detector) to avoid heavy models; requires repeated observations and is labeled "possible".
 - No remote live video stream to dashboard by default (privacy choice). Local preview exists on agent machine.
-- No authentication/role-based access control yet (add before production).
+- Basic admin authentication/role is included with default credentials; rotate `admin123` and set a strong `SESSION_SECRET` before production.
 - Windows-focused agent run script; Python deps (MediaPipe/OpenCV) require local install.
